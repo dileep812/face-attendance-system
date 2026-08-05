@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Face Attendance & Analytics Dashboard</title>
+  
+  <!-- Google Fonts & Tailwind CSS CDN -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js for interactive analytics charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Outfit', 'sans-serif'],
+            mono: ['Space Grotesk', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              900: '#312e81',
+            },
+            dark: {
+              base: '#090d16',
+              surface: '#111827',
+              card: '#1f2937',
+              border: '#374151'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Outfit', sans-serif;
+    }
+    
+    .glass-card {
+      background: rgba(17, 24, 39, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    }
+    
+    .glow-indigo {
+      box-shadow: 0 0 25px -5px rgba(99, 102, 241, 0.3);
+    }
+    
+    .glow-emerald {
+      box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.3);
+    }
+    
+    .glow-cyan {
+      box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.3);
+    }
+    
+    .glow-amber {
+      box-shadow: 0 0 25px -5px rgba(245, 158, 11, 0.3);
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #374151;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #4b5563;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header / Navigation Bar -->
+  <header class="sticky top-0 z-50 glass-card border-b border-gray-800 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+      
+      <!-- Brand Logo & Live Status Indicator -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center font-bold text-white shadow-lg glow-indigo">
+          ⚡
+        </div>
+        <div>
+          <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-gray-200 to-indigo-400">
+            AI Face Attendance Dashboard
+          </h1>
+          <div class="flex items-center gap-2 text-xs text-gray-400">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>Connected to Neon PostgreSQL (pgvector)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs & Actions -->
+      <div class="flex items-center gap-3">
+        <div class="bg-gray-900/80 p-1 rounded-xl border border-gray-800 flex text-sm">
+          <button id="tab-btn-overview" onclick="switchTab('overview')" class="px-4 py-2 rounded-lg font-medium transition-all bg-brand-500 text-white shadow">
+            📊 Overview & Analytics
+          </button>
+          <button id="tab-btn-users" onclick="switchTab('users')" class="px-4 py-2 rounded-lg font-medium text-gray-400 hover:text-white transition-all">
+            👥 Registered Users
+          </button>
+          <button id="tab-btn-logs" onclick="switchTab('logs')" class="px-4 py-2 rounded-lg font-medium text-gray-400 hover:text-white transition-all">
+            📋 Attendance Logs
+          </button>
+        </div>
+
+        <button onclick="refreshDashboard()" class="p-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white transition-all border border-gray-700" title="Refresh Data">
+          🔄
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main Dashboard Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+
+    <!-- TAB 1: OVERVIEW & ANALYTICS -->
+    <div id="tab-overview" class="space-y-6">
+      
+      <!-- KPI Stats Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        
+        <!-- Total Users Card -->
+        <div class="glass-card p-5 rounded-2xl glow-indigo relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs uppercase tracking-wider font-semibold text-gray-400">Registered Users</p>
+              <h3 id="stat-total-users" class="text-3xl font-bold mt-1 text-white font-mono">0</h3>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+              👥
+            </div>
+          </div>
+          <p class="text-xs text-gray-400 mt-3">Enrolled in Neon Vector DB</p>
+        </div>
+
+        <!-- Check-ins Today Card -->
+        <div class="glass-card p-5 rounded-2xl glow-emerald relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs uppercase tracking-wider font-semibold text-gray-400">Check-ins Today</p>
+              <h3 id="stat-logs-today" class="text-3xl font-bold mt-1 text-white font-mono">0</h3>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              📅
+            </div>
+          </div>
+          <p class="text-xs text-emerald-400 mt-3">Recorded logs today</p>
+        </div>
+
+        <!-- Attendance Rate Card -->
+        <div class="glass-card p-5 rounded-2xl glow-cyan relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs uppercase tracking-wider font-semibold text-gray-400">Today's Attendance Rate</p>
+              <h3 id="stat-rate-today" class="text-3xl font-bold mt-1 text-white font-mono">0%</h3>
+            </div>
+            <div class="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+              📈
+            </div>
+          </div>
+          <p id="stat-unique-desc" class="text-xs text-cyan-400 mt-3">0 of 0 users present today</p>
+        </div>
+
+        <!-- Avg Confidence Score Card -->
+        <div class="glass-card p-5 rounded-2xl glow-amber relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs uppercase tracking-wider font-semibold text-gray-400">Avg Similarity Score</p>
+              <h3 id="stat-avg-conf" class="text-3xl font-bold mt-1 text-white font-mono">0%</h3>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
+              🎯
+            </div>
+          </div>
+          <p class="text-xs text-amber-400 mt-3">ArcFace Cosine Similarity</p>
+        </div>
+
+      </div>
+
+      <!-- Charts Section Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- 14-Day Attendance Trend Chart (2 columns) -->
+        <div class="glass-card p-6 rounded-2xl lg:col-span-2 flex flex-col justify-between">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg text-white">Daily Attendance Trend (Last 14 Days)</h3>
+            <span class="text-xs text-gray-400">Total Check-ins / Day</span>
+          </div>
+          <div class="h-64 w-full">
+            <canvas id="chart-daily-trend"></canvas>
+          </div>
+        </div>
+
+        <!-- Confidence Quality Breakdown -->
+        <div class="glass-card p-6 rounded-2xl flex flex-col justify-between">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg text-white">Match Accuracy Breakdown</h3>
+            <span class="text-xs text-gray-400">Similarity</span>
+          </div>
+          <div class="h-64 w-full flex items-center justify-center">
+            <canvas id="chart-confidence-dist"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Hourly Activity Chart -->
+        <div class="glass-card p-6 rounded-2xl">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg text-white">Peak Check-in Hours (24H Distribution)</h3>
+            <span class="text-xs text-gray-400">Hours 00:00 - 23:00</span>
+          </div>
+          <div class="h-60 w-full">
+            <canvas id="chart-hourly"></canvas>
+          </div>
+        </div>
+
+        <!-- Top Attendees Chart -->
+        <div class="glass-card p-6 rounded-2xl">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg text-white">Top Attendees Leaderboard</h3>
+            <span class="text-xs text-gray-400">Check-in Count</span>
+          </div>
+          <div class="h-60 w-full">
+            <canvas id="chart-top-attendees"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- TAB 2: REGISTERED USERS -->
+    <div id="tab-users" class="space-y-6 hidden">
+      <div class="glass-card p-6 rounded-2xl space-y-4">
+        
+        <!-- Table Header & Search -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-white">Registered Users & Employees</h2>
+            <p class="text-xs text-gray-400">Enrolled face vectors stored in Neon PostgreSQL database</p>
+          </div>
+          
+          <div class="w-full md:w-72">
+            <input type="text" id="users-search-input" onkeyup="filterUsersTable()" placeholder="Search user ID or name..." class="w-full px-4 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500">
+          </div>
+        </div>
+
+        <!-- Users Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm text-gray-300">
+            <thead class="text-xs uppercase bg-gray-800/60 text-gray-400 border-b border-gray-700">
+              <tr>
+                <th class="px-4 py-3">User / Employee ID</th>
+                <th class="px-4 py-3">Full Name</th>
+                <th class="px-4 py-3">Enrollment Date</th>
+                <th class="px-4 py-3 text-center">Total Check-ins</th>
+                <th class="px-4 py-3">Last Active Timestamp</th>
+                <th class="px-4 py-3 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="users-table-body" class="divide-y divide-gray-800">
+              <tr>
+                <td colspan="6" class="text-center py-8 text-gray-500">Loading registered users...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TAB 3: ATTENDANCE LOGS -->
+    <div id="tab-logs" class="space-y-6 hidden">
+      <div class="glass-card p-6 rounded-2xl space-y-4">
+        
+        <!-- Header, Filters & Export -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-white">Attendance Logs & Recognition History</h2>
+            <p class="text-xs text-gray-400">Real-time attendance logs with ArcFace cosine similarity scores</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <input type="text" id="logs-search-input" onkeyup="filterLogsTable()" placeholder="Search name or ID..." class="px-4 py-2 rounded-xl bg-gray-900 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 w-48">
+            <button onclick="exportLogsCSV()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition-all shadow">
+              📥 Export CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Logs Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm text-gray-300">
+            <thead class="text-xs uppercase bg-gray-800/60 text-gray-400 border-b border-gray-700">
+              <tr>
+                <th class="px-4 py-3">Log ID</th>
+                <th class="px-4 py-3">User ID</th>
+                <th class="px-4 py-3">Full Name</th>
+                <th class="px-4 py-3">Timestamp</th>
+                <th class="px-4 py-3 text-center">Cosine Similarity Match Score</th>
+              </tr>
+            </thead>
+            <tbody id="logs-table-body" class="divide-y divide-gray-800">
+              <tr>
+                <td colspan="5" class="text-center py-8 text-gray-500">Loading attendance logs...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="glass-card border-t border-gray-800 py-4 px-6 mt-8 text-center text-xs text-gray-500">
+    AI Face Attendance & Attendance Analytics Dashboard • Powered by InsightFace SCRFD, ArcFace & Neon PostgreSQL (pgvector)
+  </footer>
+
+  <!-- Dashboard JavaScript Logic -->
+  <script>
+    // Global data stores
+    let analyticsData = {};
+    let usersData = [];
+    let logsData = [];
+
+    // Chart instances
+    let chartDailyTrend = null;
+    let chartConfidenceDist = null;
+    let chartHourly = null;
+    let chartTopAttendees = null;
+
+    // Switch Tabs
+    function switchTab(tab) {
+      document.getElementById('tab-overview').classList.add('hidden');
+      document.getElementById('tab-users').classList.add('hidden');
+      document.getElementById('tab-logs').classList.add('hidden');
+
+      document.getElementById('tab-btn-overview').className = "px-4 py-2 rounded-lg font-medium text-gray-400 hover:text-white transition-all";
+      document.getElementById('tab-btn-users').className = "px-4 py-2 rounded-lg font-medium text-gray-400 hover:text-white transition-all";
+      document.getElementById('tab-btn-logs').className = "px-4 py-2 rounded-lg font-medium text-gray-400 hover:text-white transition-all";
+
+      if (tab === 'overview') {
+        document.getElementById('tab-overview').classList.remove('hidden');
+        document.getElementById('tab-btn-overview').className = "px-4 py-2 rounded-lg font-medium bg-brand-500 text-white shadow";
+      } else if (tab === 'users') {
+        document.getElementById('tab-users').classList.remove('hidden');
+        document.getElementById('tab-btn-users').className = "px-4 py-2 rounded-lg font-medium bg-brand-500 text-white shadow";
+      } else if (tab === 'logs') {
+        document.getElementById('tab-logs').classList.remove('hidden');
+        document.getElementById('tab-btn-logs').className = "px-4 py-2 rounded-lg font-medium bg-brand-500 text-white shadow";
+      }
+    }
+
+    // Refresh All Data
+    async function refreshDashboard() {
+      await Promise.all([
+        fetchAnalytics(),
+        fetchUsers(),
+        fetchLogs()
+      ]);
+    }
+
+    // 1. Fetch Analytics
+    async function fetchAnalytics() {
+      try {
+        const res = await fetch('/api/analytics');
+        analyticsData = await res.json();
+
+        // Update KPI Stats Cards
+        document.getElementById('stat-total-users').innerText = analyticsData.total_users;
+        document.getElementById('stat-logs-today').innerText = analyticsData.logs_today;
+        document.getElementById('stat-rate-today').innerText = analyticsData.attendance_rate + '%';
+        document.getElementById('stat-unique-desc').innerText = `${analyticsData.unique_today} of ${analyticsData.total_users} users present today`;
+        document.getElementById('stat-avg-conf').innerText = analyticsData.avg_confidence + '%';
+
+        // Render Charts
+        renderDailyTrendChart(analyticsData.daily_trend);
+        renderConfidenceDistChart(analyticsData.confidence_dist);
+        renderHourlyChart(analyticsData.hourly_distribution);
+        renderTopAttendeesChart(analyticsData.top_attendees);
+      } catch (err) {
+        console.error('Error fetching analytics:', err);
+      }
+    }
+
+    // 2. Fetch Users
+    async function fetchUsers() {
+      try {
+        const res = await fetch('/api/users');
+        usersData = await res.json();
+        renderUsersTable(usersData);
+      } catch (err) {
+        console.error('Error fetching users:', err);
+      }
+    }
+
+    // Render Users Table
+    function renderUsersTable(users) {
+      const tbody = document.getElementById('users-table-body');
+      if (!users || users.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-gray-500">No registered users found in Neon DB.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => `
+        <tr class="hover:bg-gray-800/40 transition-colors">
+          <td class="px-4 py-3 font-mono font-semibold text-indigo-400">${u.user_id}</td>
+          <td class="px-4 py-3 font-medium text-white">${u.name}</td>
+          <td class="px-4 py-3 text-gray-400 text-xs">${u.created_at}</td>
+          <td class="px-4 py-3 text-center">
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">${u.total_logs} logs</span>
+          </td>
+          <td class="px-4 py-3 text-gray-400 text-xs">${u.last_seen}</td>
+          <td class="px-4 py-3 text-center">
+            <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Active</span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function filterUsersTable() {
+      const query = document.getElementById('users-search-input').value.toLowerCase();
+      const filtered = usersData.filter(u => u.name.toLowerCase().includes(query) || u.user_id.toLowerCase().includes(query));
+      renderUsersTable(filtered);
+    }
+
+    // 3. Fetch Logs
+    async function fetchLogs() {
+      try {
+        const res = await fetch('/api/logs?limit=300');
+        logsData = await res.json();
+        renderLogsTable(logsData);
+      } catch (err) {
+        console.error('Error fetching logs:', err);
+      }
+    }
+
+    // Render Logs Table
+    function renderLogsTable(logs) {
+      const tbody = document.getElementById('logs-table-body');
+      if (!logs || logs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-gray-500">No attendance logs recorded yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = logs.map(l => {
+        const scorePct = (l.confidence_score * 100).toFixed(1);
+        let badgeClass = "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+        if (l.confidence_score < 0.65) {
+          badgeClass = "bg-red-500/10 text-red-400 border-red-500/20";
+        } else if (l.confidence_score < 0.85) {
+          badgeClass = "bg-amber-500/10 text-amber-400 border-amber-500/20";
+        }
+
+        return `
+          <tr class="hover:bg-gray-800/40 transition-colors">
+            <td class="px-4 py-3 font-mono text-xs text-gray-500">#${l.log_id}</td>
+            <td class="px-4 py-3 font-mono font-semibold text-indigo-400">${l.user_id}</td>
+            <td class="px-4 py-3 font-medium text-white">${l.name}</td>
+            <td class="px-4 py-3 text-gray-400 text-xs font-mono">${l.timestamp}</td>
+            <td class="px-4 py-3 text-center">
+              <span class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold border ${badgeClass}">
+                ${l.confidence_score} (${scorePct}%)
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterLogsTable() {
+      const query = document.getElementById('logs-search-input').value.toLowerCase();
+      const filtered = logsData.filter(l => l.name.toLowerCase().includes(query) || l.user_id.toLowerCase().includes(query));
+      renderLogsTable(filtered);
+    }
+
+    // Export Logs CSV
+    function exportLogsCSV() {
+      if (!logsData || logsData.length === 0) return;
+      let csv = "Log ID,User ID,Name,Timestamp,Confidence Score\n";
+      logsData.forEach(l => {
+        csv += `"${l.log_id}","${l.user_id}","${l.name}","${l.timestamp}","${l.confidence_score}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.setAttribute('href', url);
+      a.setAttribute('download', `attendance_logs_${new Date().toISOString().slice(0,10)}.csv`);
+      a.click();
+    }
+
+    // --- CHART RENDERS ---
+    function renderDailyTrendChart(data) {
+      const ctx = document.getElementById('chart-daily-trend').getContext('2d');
+      if (chartDailyTrend) chartDailyTrend.destroy();
+
+      const labels = data && data.length > 0 ? data.map(d => d.day) : ['Today'];
+      const values = data && data.length > 0 ? data.map(d => d.count) : [0];
+
+      const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+      gradient.addColorStop(0, 'rgba(99, 102, 241, 0.4)');
+      gradient.addColorStop(1, 'rgba(99, 102, 241, 0.0)');
+
+      chartDailyTrend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Check-ins',
+            data: values,
+            borderColor: '#6366f1',
+            borderWidth: 3,
+            backgroundColor: gradient,
+            fill: true,
+            tension: 0.4,
+            pointBackgroundColor: '#818cf8',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af' } },
+            y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af', precision: 0 } }
+          }
+        }
+      });
+    }
+
+    function renderConfidenceDistChart(dist) {
+      const ctx = document.getElementById('chart-confidence-dist').getContext('2d');
+      if (chartConfidenceDist) chartConfidenceDist.destroy();
+
+      chartConfidenceDist = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: ['High (>85%)', 'Medium (65-85%)', 'Low (<65%)'],
+          datasets: [{
+            data: [dist.high || 0, dist.medium || 0, dist.low || 0],
+            backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#d1d5db', font: { family: 'Outfit' } } }
+          },
+          cutout: '70%'
+        }
+      });
+    }
+
+    function renderHourlyChart(hourly) {
+      const ctx = document.getElementById('chart-hourly').getContext('2d');
+      if (chartHourly) chartHourly.destroy();
+
+      const hours = Array.from({length: 24}, (_, i) => `${i}:00`);
+
+      chartHourly = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: hours,
+          datasets: [{
+            label: 'Activity',
+            data: hourly || new Array(24).fill(0),
+            backgroundColor: '#06b6d4',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#9ca3af', fontSize: 10 } },
+            y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af', precision: 0 } }
+          }
+        }
+      });
+    }
+
+    function renderTopAttendeesChart(top) {
+      const ctx = document.getElementById('chart-top-attendees').getContext('2d');
+      if (chartTopAttendees) chartTopAttendees.destroy();
+
+      const names = top && top.length > 0 ? top.map(t => t.name) : ['No Data'];
+      const counts = top && top.length > 0 ? top.map(t => t.count) : [0];
+
+      chartTopAttendees = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: names,
+          datasets: [{
+            label: 'Check-ins',
+            data: counts,
+            backgroundColor: '#8b5cf6',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af', precision: 0 } },
+            y: { grid: { display: false }, ticks: { color: '#e5e7eb' } }
+          }
+        }
+      });
+    }
+
+    // Initialize Dashboard on Load
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshDashboard();
+      // Auto-refresh every 15 seconds
+      setInterval(refreshDashboard, 15000);
+    });
+  </script>
+</body>
+</html>
