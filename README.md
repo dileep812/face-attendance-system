@@ -4,6 +4,66 @@ An enterprise-grade, GPU-accelerated **AI Face Attendance System** powered by **
 
 ---
 
+## Simple Architecture (Add Face + Recognize Face)
+
+Only the model/pipeline architecture is shown below in simple terms.
+
+### A) Add Face (Enrollment) Architecture
+
+| Layer / Step | Activation | Input Dimension | Output Dimension |
+|---|---|---|---|
+| Camera Frame | N/A | 640 x 640 x 3 | 640 x 640 x 3 |
+| SCRFD Stem Conv | ReLU | 640 x 640 x 3 | 320 x 320 x 16 |
+| SCRFD Stage 1 | ReLU | 320 x 320 x 16 | 160 x 160 x 32 |
+| SCRFD Stage 2 (Stride 8) | ReLU | 160 x 160 x 32 | 80 x 80 x 64 |
+| SCRFD Stage 3 (Stride 16) | ReLU | 80 x 80 x 64 | 40 x 40 x 128 |
+| SCRFD Stage 4 (Stride 32) | ReLU | 40 x 40 x 128 | 20 x 20 x 256 |
+| SCRFD FPN Fusion | ReLU | Multi-scale maps | 80 x 80, 40 x 40, 20 x 20 |
+| SCRFD Class Head | Sigmoid | Multi-scale maps | N_anchors x 1 |
+| SCRFD BBox Head | Linear | Multi-scale maps | N_anchors x 4 |
+| SCRFD Landmark Head (5 points) | Linear | Multi-scale maps | N_anchors x 10 |
+| Face Align (Umeyama) | N/A | Face crop + 5 landmarks | 112 x 112 x 3 |
+| ArcFace Conv1 | PReLU | 112 x 112 x 3 | 56 x 56 x 64 |
+| ArcFace DW Conv | PReLU | 56 x 56 x 64 | 56 x 56 x 64 |
+| ArcFace IR Group 1 (5 blocks) | PReLU | 56 x 56 x 64 | 28 x 28 x 64 |
+| ArcFace IR Group 2 (1 block) | PReLU | 28 x 28 x 64 | 14 x 14 x 128 |
+| ArcFace IR Group 3 (6 blocks) | PReLU | 14 x 14 x 128 | 14 x 14 x 128 |
+| ArcFace IR Group 4 (1 block) | PReLU | 14 x 14 x 128 | 7 x 7 x 512 |
+| ArcFace GDConv | Linear | 7 x 7 x 512 | 1 x 1 x 512 |
+| ArcFace FC (Embedding) | Linear | 1 x 1 x 512 | 512 |
+| L2 Normalize | N/A | 512 | 512 (unit vector) |
+| Store to DB (users.embedding) | N/A | 512 | vector(512) |
+
+### B) Recognize Face (Attendance) Architecture
+
+| Layer / Step | Activation | Input Dimension | Output Dimension |
+|---|---|---|---|
+| Camera Frame | N/A | 640 x 640 x 3 | 640 x 640 x 3 |
+| SCRFD Stem Conv | ReLU | 640 x 640 x 3 | 320 x 320 x 16 |
+| SCRFD Stage 1 | ReLU | 320 x 320 x 16 | 160 x 160 x 32 |
+| SCRFD Stage 2 (Stride 8) | ReLU | 160 x 160 x 32 | 80 x 80 x 64 |
+| SCRFD Stage 3 (Stride 16) | ReLU | 80 x 80 x 64 | 40 x 40 x 128 |
+| SCRFD Stage 4 (Stride 32) | ReLU | 40 x 40 x 128 | 20 x 20 x 256 |
+| SCRFD FPN Fusion | ReLU | Multi-scale maps | 80 x 80, 40 x 40, 20 x 20 |
+| SCRFD Class Head | Sigmoid | Multi-scale maps | N_anchors x 1 |
+| SCRFD BBox Head | Linear | Multi-scale maps | N_anchors x 4 |
+| SCRFD Landmark Head (5 points) | Linear | Multi-scale maps | N_anchors x 10 |
+| Quality Filter | N/A | Face crop | Pass / Reject |
+| Face Align (Umeyama) | N/A | Face crop + 5 landmarks | 112 x 112 x 3 |
+| ArcFace Conv1 | PReLU | 112 x 112 x 3 | 56 x 56 x 64 |
+| ArcFace DW Conv | PReLU | 56 x 56 x 64 | 56 x 56 x 64 |
+| ArcFace IR Group 1 (5 blocks) | PReLU | 56 x 56 x 64 | 28 x 28 x 64 |
+| ArcFace IR Group 2 (1 block) | PReLU | 28 x 28 x 64 | 14 x 14 x 128 |
+| ArcFace IR Group 3 (6 blocks) | PReLU | 14 x 14 x 128 | 14 x 14 x 128 |
+| ArcFace IR Group 4 (1 block) | PReLU | 14 x 14 x 128 | 7 x 7 x 512 |
+| ArcFace GDConv | Linear | 7 x 7 x 512 | 1 x 1 x 512 |
+| ArcFace FC (Embedding) | Linear | 1 x 1 x 512 | 512 |
+| L2 Normalize | N/A | 512 | 512 (unit vector) |
+| pgvector HNSW Search | N/A | 512 query + users.vector(512) | Best match + similarity |
+| Attendance Decision | N/A | Similarity score | Known / Unknown |
+
+---
+
 ## 📐 System Architecture Overview
 
 ```mermaid
